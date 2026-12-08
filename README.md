@@ -1,79 +1,81 @@
-# B2B Reddit Parser Architecture
+# B2B Reddit Lead Parser & AI Validator (`reddit_clients`)
 
-A robust, enterprise-grade, SOLID-compliant Reddit parser designed for B2B applications. This project implements a fully decoupled modular layout where network fetching (Playwright), HTML document parser (BeautifulSoup), and disk/cloud storage services are fully decoupled using Dependency Injection.
+![Python](https://img.shields.io/badge/python-3.10%2B-green.svg)
+![Playwright](https://img.shields.io/badge/Playwright-Browser_Automation-blue.svg)
+![Groq AI](https://img.shields.io/badge/Groq-AI_Validation-orange.svg)
+![Architecture](https://img.shields.io/badge/Architecture-SOLID_%2F_DI-purple.svg)
 
----
-
-## 🛠️ Architecture & SOLID Decoupling
-
-The system relies on strict modular boundaries:
-
-1. **Single Responsibility (S)**:
-   - `PlaywrightBrowserService` only manages browser instantiation, sessions, scrolling, and page requests.
-   - `BS4ParserService` only handles XML/HTML tree navigation and node parsing.
-   - `LocalStorageService` is solely responsible for serializing schemas and creating local records.
-   - `RedditPost` (Pydantic Model) is solely responsible for ensuring parsed data conforms to business requirements (non-empty strings, valid URL prefixes).
-   
-2. **Open-Closed Principle (O)**:
-   - To swap the parsing engine for a faster one (e.g. `selectolax`), create a new class implementing the `IDOMParser` interface. No changes to the `RedditParserOrchestrator` will be required.
-
-3. **Liskov Substitution (L)**:
-   - Any class implementing `IBrowserService`, `IDOMParser`, or `IStorageService` can be safely substituted without breaking the orchestrator logic.
-
-4. **Interface Segregation (I)**:
-   - Infrastructure layers implement cohesive, highly-targeted interfaces (`IBrowserService`, `IDOMParser`, `IStorageService`) instead of one giant scraping interface.
-
-5. **Dependency Inversion (D)**:
-   - The primary orchestrator `RedditParserOrchestrator` depends strictly on abstract interfaces rather than concrete files in `infrastructure/`. Dependencies are injected at runtime via constructor arguments.
+A modular, SOLID-compliant Reddit scraping and B2B lead qualification pipeline. Network fetching (**Playwright** with proxy rotation), DOM parsing (**BeautifulSoup**), AI lead validation (**Groq**), and persistence layers are fully decoupled via Dependency Injection.
 
 ---
 
-## 📂 Project Structure
+## Key Features
+
+- **SOLID & Dependency Injection:** Core orchestration (`RedditParserOrchestrator`) depends strictly on abstract interfaces (`IBrowserService`, `IDOMParser`, `IStorageService`), making it trivial to swap parsers (e.g., `selectolax`) or add new outputs (e.g., Telegram/SQLite) without touching pipeline logic.
+- **Proxy Rotation & Anti-Bot Resilience:** Configurable residential/rotating proxy support via environment variables to avoid Reddit rate limits and IP blocks.
+- **AI Lead Qualification (Groq):** Filters and validates scraped posts using the Groq API to surface high-intent B2B signals.
+- **Strict Data Integrity:**
+  - **Pydantic Models (`RedditPost`):** Validates non-empty fields and URL formats before persistence.
+  - **Fail-Safe Layout Detection:** Raises `LayoutChangedError` on DOM structure shifts instead of silently returning empty records.
+  - **Empty Output Protection:** Blocks storage writes with `DataValidationError` if zero records are parsed, preventing corrupted runs from overwriting historical data.
+
+---
+
+## Project Structure
 
 ```text
-reddit_parser/
-├── config/
-│   ├── settings.py            # Global settings (timeouts, min scores, output directories)
-│   └── selectors.py           # DOM CSS selectors separated from parsing logic
-├── core/
-│   ├── interfaces/
-│   │   ├── browser.py         # IBrowserService interface
-│   │   ├── parser.py          # IDOMParser interface
-│   │   └── storage.py         # IStorageService interface
-│   └── orchestrator.py        # Pipeline workflow coordinator
-├── infrastructure/
-│   ├── playwright_browser.py  # Playwright implementation of IBrowserService
-│   ├── bs4_parser.py          # BeautifulSoup implementation of IDOMParser
-│   └── local_storage.py       # JSON/Local File implementation of IStorageService
-├── models/
-│   └── data_models.py         # Pydantic schemas for data integrity and validation
-├── exceptions/
-│   └── custom_exceptions.py   # System-wide custom exceptions for precise error-handling
-├── main.py                    # Entry point runner script wiring everything up
-└── requirements.txt           # Package dependencies
+reddit_clients/
+├── reddit_parser/
+│   ├── config/
+│   │   ├── settings.py            # Global settings (timeouts, min scores, output dirs)
+│   │   └── selectors.py           # DOM CSS selectors decoupled from parsing logic
+│   ├── core/
+│   │   ├── interfaces/
+│   │   │   ├── browser.py         # IBrowserService interface
+│   │   │   ├── parser.py          # IDOMParser interface
+│   │   │   └── storage.py         # IStorageService interface
+│   │   └── orchestrator.py        # Pipeline workflow coordinator
+│   ├── infrastructure/
+│   │   ├── playwright_browser.py  # Playwright + proxy rotation implementation
+│   │   ├── bs4_parser.py          # BeautifulSoup implementation of IDOMParser
+│   │   └── local_storage.py       # Local JSON storage implementation
+│   ├── models/
+│   │   └── data_models.py         # Pydantic schemas for data validation
+│   ├── exceptions/
+│   │   └── custom_exceptions.py   # Custom domain exceptions
+│   └── main.py                    # Entry point wiring dependencies
+├── .env.example                   # Environment variables template
+├── requirements.txt               # Python dependencies
+└── README.md
 ```
 
 ---
 
-## 🛡️ Hard Integrity Rules
+## Setup & Usage
 
-- **Zero Global State**: Global variables are banned. All state is self-contained.
-- **Fail-Safe Integrity**: If a layout change occurs, the parser raises a custom `LayoutChangedError` instead of passing empty/none structures.
-- **Empty Output Protection**: In the event that parsing yields zero records (due to anti-scraping bans or HTML alterations), the orchestrator blocks the storage write step and aborts, raising a `DataValidationError`. This guarantees that corrupted empty JSON blocks never overwrite historical persistence records.
+1. **Clone the repository and install dependencies:**
+   ```bash
+   git clone [https://github.com/k-i-t-m-e/reddit_clients.git](https://github.com/k-i-t-m-e/reddit_clients.git)
+   cd reddit_clients
+   python3 -m venv venv
+   source venv/bin/activate
+   pip install -r requirements.txt
+   playwright install chromium
+   ```
 
----
+2. **Configure environment variables:**
+   ```bash
+   cp .env.example .env
+   ```
+   Edit `.env` with your proxy and Groq credentials:
+   ```env
+   PROXY_SERVER=http://your_proxy_host:port
+   PROXY_USERNAME=your_proxy_username
+   PROXY_PASSWORD=your_proxy_password
+   GROQ_API_KEY=your_groq_api_key_here
+   ```
 
-## 🚀 Execution Instruction
-
-### 1. Installation
-Install the required packages from the root directory:
-```bash
-pip install -r requirements.txt
-```
-
-### 2. Running the Parser Orchestrator
-Execute the main entry point:
-```bash
-python -m reddit_parser.main
-```
-This will run the demo suite using the injected Playwright browser stub, the BS4 parsing logic, and the local storage writer.
+3. **Run the parser:**
+   ```bash
+   python -m reddit_parser.main
+   ```
