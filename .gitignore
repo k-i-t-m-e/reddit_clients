@@ -1,0 +1,11 @@
+venv/
+env/
+.env
+__pycache__/
+*.pyc
+*.log
+*.json
+*.pdf
+reddit_outputs/
+proxies.txt
+*_debug.html
